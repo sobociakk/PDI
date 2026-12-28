@@ -1,8 +1,32 @@
 # Bezprzewodowa sieć czujników LoRa
 
-Sieć czujników LoRa o topologii Mesh oparta na protokole [MeshCore](https://github.com/meshcore-dev/MeshCore) 1.17.1 i modułach Seeed XIAO z układem SX1262. Projekt wykonano w ramach pracy dyplomowej inżynierskiej.
+*Off-grid LoRa mesh sensor network based on MeshCore and Seeed XIAO modules with the SX1262 radio. It measures temperature, humidity, pressure and liquid level, and sends readings and alarms to the MeshCore mobile app. The documentation is in Polish.*
 
-Węzły:
+Sieć mierzy temperaturę, wilgotność, ciśnienie i poziom cieczy w zbiorniku, a wyniki i alarmy pokazuje w telefonie. Działa bez internetu: węzły łączą się drogą radiową (LoRa), a gdy czujnik jest za daleko od bramki, jego dane przekazuje węzeł pośredniczący (Repeater). Telefon łączy się przez Bluetooth z jednym z węzłów, czyli z bramką.
+
+![Cztery węzły sieci w obudowach](data/photos/fig3_4_nodes.jpg)
+
+*Od lewej: bramka GW-01, czujnik poziomu cieczy LT-01, Repeater RP-01, czujnik temperatury TT-01.*
+
+Projekt wykonano w ramach pracy dyplomowej inżynierskiej. Oprogramowanie węzłów powstało na podstawie otwartego projektu [MeshCore](https://github.com/meshcore-dev/MeshCore) 1.17.1, a węzły zbudowano z modułów Seeed XIAO z układem radiowym SX1262.
+
+Najważniejsze części opisu:
+
+- [Szybki start](#szybki-start-sam-moduł-bez-czujników) – wypróbowanie MeshCore na samym module, bez czujników i kompilacji,
+- [Uruchomienie sieci](#uruchomienie-sieci) – przygotowanie wszystkich węzłów i połączenie z telefonem,
+- [Obsługa węzłów](#obsługa-węzłów) – format ramek, tryby pracy i lista poleceń.
+
+## Funkcje
+
+- pomiar temperatury, wilgotności, ciśnienia i poziomu cieczy,
+- alarmy z histerezą i powiadomieniem w telefonie,
+- dwa tryby pracy czujników: ciągły (STREAM) i oszczędny (ECO),
+- zmiana ustawień przez radio, z aplikacji MeshCore,
+- większy zasięg dzięki węzłowi pośredniczącemu (Repeater),
+- średni czas nadawania ograniczony do 10%, zgodnie z limitem dla używanego pasma,
+- zapis pomiarów do pliku CSV na komputerze.
+
+## Węzły
 
 | Węzeł | Moduł                     | Rola                                                   |
 | ------- | -------------------------- | ------------------------------------------------------ |
@@ -11,15 +35,27 @@ Węzły:
 | RP-01   | XIAO ESP32-S3 + Wio-SX1262 | Repeater                                               |
 | GW-01   | XIAO ESP32-S3 + Wio-SX1262 | bramka (Companion, BLE i USB)                          |
 
-## Struktura
+## Szybki start: sam moduł, bez czujników
 
-| Katalog                  | Zawartość                                                                  |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| `MeshCore/`            | oprogramowanie węzłów: MeshCore 1.17.1 ze zmianami opisanymi w pracy      |
-| `scripts/collector.py` | program rejestrujący ramki odbierane przez bramkę                          |
-| `data/`                | dane pomiarowe z badań                                                      |
-| `node_brd/`            | schematy ideowe węzłów (KiCad i PDF)                                      |
-| `node_case/`           | obudowa drukowana 3D: pliki do druku (`print/`) i dokumentacja (`docs/`) |
+W ten sposób można wypróbować MeshCore bez montażu, instalowania programów i kompilacji. Wystarczy moduł XIAO z Wio-SX1262, antena, przewód USB-C, komputer z przeglądarką Chrome lub Edge i telefon.
+
+Na moduł trafia wtedy oryginalne oprogramowanie MeshCore, a nie wersja z tego projektu, więc nie ma pomiarów, alarmów ani kanału `Sensors`.
+
+> **Uwaga:** przed podłączeniem modułu do zasilania należy dołączyć antenę. Nadawanie bez anteny może uszkodzić układ radiowy.
+
+1. Podłączyć moduł do komputera przewodem USB-C i otworzyć stronę [MeshCore Flasher](https://flasher.meshcore.io).
+2. Wybrać moduł z listy: **Seeed Studio Xiao S3 WIO** (XIAO ESP32-S3) albo **Seeed Studio Xiao nRF52 WIO** (XIAO nRF52840).
+3. Wybrać rolę **Companion Bluetooth**. Wersję można zostawić domyślną.
+4. Wgrać oprogramowanie:
+   - **XIAO ESP32-S3:** przy pierwszym wgraniu zaznaczyć **Erase device** (kasuje całą pamięć modułu), kliknąć **Flash!** i wskazać port modułu,
+   - **XIAO nRF52840:** kliknąć **Enter DFU mode** i wskazać port modułu, a potem kliknąć **Flash!** i wskazać port jeszcze raz.
+5. Poczekać na komunikat **Flashing complete!**. Jeśli moduł nie uruchomi się sam, nacisnąć przycisk RESET.
+6. Zainstalować aplikację MeshCore ([Android](https://play.google.com/store/apps/details?id=com.liamcottle.meshcore.android) lub [iOS](https://apps.apple.com/us/app/meshcore/id6742354151)) i połączyć się z modułem przez Bluetooth. Domyślny kod PIN to `123456`.
+7. W ustawieniach radia w aplikacji sprawdzić parametry: częstotliwość **869,618 MHz**, szerokość pasma **62,5 kHz**, SF **8**.
+
+Jeśli komputer nie wykrywa modułu, pomaga sposób opisany w [kroku 3](#3-kompilacja-i-wgranie-oprogramowania) uruchomienia sieci.
+
+Z jednym modułem można obejrzeć aplikację i odbierać wiadomości od innych użytkowników MeshCore, jeśli są w zasięgu. Aby wymieniać wiadomości we własnym zakresie, trzeba przygotować tak samo drugi moduł i połączyć go z drugim telefonem.
 
 ## Uruchomienie sieci
 
@@ -200,6 +236,21 @@ Repeater i bramka przyjmują standardowe polecenia MeshCore ([lista](MeshCore/do
 - Polecenie wysłane w chwili, gdy czujnik nadaje, może nie dotrzeć. Zmianę ustawień warto potwierdzić poleceniem `status`.
 - Wiadomości z bramki odbiera jeden odbiorca: telefon albo program `collector.py`. Wiadomość pobrana przez program nie pojawi się w aplikacji.
 
+## Struktura
+
+| Katalog                  | Zawartość                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `MeshCore/`            | oprogramowanie węzłów: MeshCore 1.17.1 ze zmianami opisanymi w pracy      |
+| `scripts/collector.py` | program rejestrujący ramki odbierane przez bramkę                          |
+| `data/`                | dane pomiarowe z badań                                                      |
+| `node_brd/`            | schematy ideowe węzłów (KiCad i PDF)                                      |
+| `node_case/`           | obudowa drukowana 3D: pliki do druku (`print/`) i dokumentacja (`docs/`) |
+
 ## Wersje
 
+- `v1.3-thesis` – wersja złożona razem z pracą: oprogramowanie, dane pomiarowe, schematy, obudowa i instrukcje.
 - `v1.2-tests` – oprogramowanie użyte w badaniach opisanych w pracy.
+
+## Licencja
+
+Projekt jest udostępniony na [licencji MIT](LICENSE). Katalog `MeshCore/` zawiera zmodyfikowany kod projektu [MeshCore](https://github.com/meshcore-dev/MeshCore), również na licencji MIT, z zachowaną [informacją o prawach autorskich](MeshCore/license.txt).
