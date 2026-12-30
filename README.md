@@ -1,7 +1,5 @@
 # Bezprzewodowa sieć czujników LoRa
 
-*Off-grid LoRa mesh sensor network based on MeshCore and Seeed XIAO modules with the SX1262 radio. It measures temperature, humidity, pressure and liquid level, and sends readings and alarms to the MeshCore mobile app. The documentation is in Polish.*
-
 Sieć mierzy temperaturę, wilgotność, ciśnienie i poziom cieczy w zbiorniku, a wyniki i alarmy pokazuje w telefonie. Działa bez internetu: węzły łączą się drogą radiową (LoRa), a gdy czujnik jest za daleko od bramki, jego dane przekazuje węzeł pośredniczący (Repeater). Telefon łączy się przez Bluetooth z jednym z węzłów, czyli z bramką.
 
 ![Cztery węzły sieci w obudowach](data/photos/fig3_4_nodes.jpg)
